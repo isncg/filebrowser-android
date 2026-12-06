@@ -1,0 +1,61 @@
+# ---------- Gradle / 构建产物 ----------
+.gradle/
+build/
+app/build/
+*/build/
+.gradle-cache/
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# gradle 的本地环境（这台机器上指向 Termux 的 android-sdk，换机器就失效）
+local.properties
+
+# ---------- 安装包 ----------
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# ---------- 构建日志 ----------
+# build.sh 手动重定向出来的 build1.log ... build8.log
+/build*.log
+*.log
+
+# ---------- 内核二进制 ----------
+# 33 MB 的 filebrowser 内核，按 README「换内核」一节重新生成：
+#   pkg install filebrowser && cp $PREFIX/bin/filebrowser app/src/main/jniLibs/arm64-v8a/libfbserver.so
+app/src/main/jniLibs/**/*.so
+app/src/main/jniLibs/**/*.so.*
+
+# ---------- 签名材料 ----------
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# ---------- IDE / 编辑器 ----------
+.idea/
+*.iml
+.vscode/
+.nvim.lua
+*.swp
+*.swo
+*~
+.claude/
+
+# ---------- 系统垃圾 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 运行期数据 ----------
+# App 的诊断/冻结/崩溃文件写到 Download，不应出现在仓库里
+fbgui-*.txt
+*.db
+*.db-journal
+
+# jniLibs 里只保留占位文件，保证目录结构存在（内核由 README「换内核」生成）
+!app/src/main/jniLibs/**/.gitkeep

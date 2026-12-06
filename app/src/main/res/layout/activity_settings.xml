@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            style="@style/Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_port" />
+        <EditText
+            android:id="@+id/portInput"
+            style="@style/Field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:maxLength="5" />
+
+        <TextView
+            style="@style/Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_bind" />
+        <RadioGroup
+            android:id="@+id/bindGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:padding="8dp">
+
+            <RadioButton
+                android:id="@+id/bindLocal"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:buttonTint="#3B82F6"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/settings_bind_local"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/bindLan"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:buttonTint="#3B82F6"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/settings_bind_lan"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+        </RadioGroup>
+        <TextView
+            style="@style/Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_bind_warn" />
+
+        <TextView
+            style="@style/Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_root" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/rootInput"
+                style="@style/Field"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="textUri"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnPickRoot"
+                style="@style/Btn.Ghost"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:text="@string/settings_root_pick" />
+        </LinearLayout>
+        <TextView
+            style="@style/Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_root_hint" />
+
+        <TextView
+            style="@style/Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_admin" />
+        <EditText
+            android:id="@+id/adminUserInput"
+            style="@style/Field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text" />
+
+        <TextView
+            style="@style/Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_password" />
+        <EditText
+            android:id="@+id/adminPassInput"
+            style="@style/Field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textPassword" />
+        <TextView
+            style="@style/Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_password_hint" />
+
+        <Button
+            android:id="@+id/btnResetPass"
+            style="@style/Btn.Ghost"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:text="@string/settings_reset_pwd" />
+
+        <Switch
+            android:id="@+id/swThumbs"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_card"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="@string/settings_thumbs"
+            android:textColor="#E8EAED"
+            android:textSize="15sp" />
+
+        <Switch
+            android:id="@+id/swAutostart"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_card"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="@string/settings_autostart"
+            android:textColor="#E8EAED"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnKeepAlive"
+            style="@style/Btn.Ghost"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="14dp"
+            android:text="@string/settings_keepalive" />
+        <TextView
+            style="@style/Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_keepalive_hint" />
+
+        <Button
+            android:id="@+id/btnSave"
+            style="@style/Btn.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="26dp"
+            android:text="@string/settings_save" />
+    </LinearLayout>
+</ScrollView>

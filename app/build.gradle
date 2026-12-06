@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 版本号唯一数据源：根目录 version.properties（由 build.sh 维护）
+// 规则：默认每次构建只升 patch；major/minor 仅在明确要求时提升。
+// versionCode 用独立的 code 字段单调递增——它不能随版本号重置，否则覆盖安装会失败。
+def versionProps = new Properties()
+rootProject.file("version.properties").withInputStream { versionProps.load(it) }
+def vMajor = (versionProps.getProperty("major") ?: "0").toInteger()
+def vMinor = (versionProps.getProperty("minor") ?: "0").toInteger()
+def vPatch = (versionProps.getProperty("patch") ?: "1").toInteger()
+def vName = "${vMajor}.${vMinor}.${vPatch}"
+def vCode = (versionProps.getProperty("code") ?: "").trim()
+if (vCode.isEmpty()) {
+    vCode = (vMajor * 10000 + vMinor * 100 + vPatch)
+} else {
+    vCode = vCode.toInteger()
+}
+
+android {
+    namespace 'com.filebrowsergui.android'
+    compileSdk 34
+    buildToolsVersion '36.1.0'
+
+    defaultConfig {
+        applicationId 'com.filebrowsergui.android'
+        minSdk 26
+        targetSdk 34
+        versionCode vCode
+        versionName vName
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    // The bundled filebrowser binary ships as jniLibs/arm64-v8a/libfbserver.so so Android
+    // extracts it into nativeLibraryDir, the only app-owned path that is executable
+    // since Android 10 (W^X blocks exec from the writable data dir).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += '**/libfbserver.so'
+        }
+    }
+
+    buildTypes {
+        release { minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

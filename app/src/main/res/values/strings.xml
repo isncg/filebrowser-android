@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">文件浏览器</string>
+    <string name="app_subtitle">把手机变成文件服务器 · filebrowser 2.63.23</string>
+
+    <string name="status_running">运行中</string>
+    <string name="status_starting">启动中…</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_error">异常退出，正在重试…</string>
+
+    <string name="action_start">启动服务</string>
+    <string name="action_stop">停止服务</string>
+    <string name="action_open">浏览器打开</string>
+    <string name="action_settings">设置</string>
+    <string name="action_log">运行日志</string>
+    <string name="action_web">浏览</string>
+
+    <string name="label_bind">监听地址</string>
+    <string name="label_port">端口</string>
+    <string name="label_root">根目录</string>
+
+    <string name="account_title">管理员账号</string>
+    <string name="action_copy">复制</string>
+    <string name="action_show">显示</string>
+    <string name="action_hide">隐藏</string>
+    <string name="copied_user">已复制账号</string>
+    <string name="copied_pass">已复制密码</string>
+    <string name="copied_both">已复制账号和密码</string>
+    <string name="pass_unknown">（未记录，可能在网页里改过）</string>
+
+    <string name="peer_local">仅本机访问</string>
+    <string name="peer_lan_ready">网卡 %1$s · 同一 WiFi 或热点的设备打开上面的地址即可（需管理员密码），本机也可用 %2$s</string>
+    <string name="peer_lan_cellular">监听 0.0.0.0，地址取自%1$s：%2$s。蜂窝地址在其他设备上通常连不上，要共享请连 WiFi 或开热点；本机也可用 %3$s</string>
+    <string name="peer_lan_none">监听 0.0.0.0，但当前没有任何网卡地址，仅本机可用 %1$s</string>
+
+    <string name="perm_missing">未授予「所有文件访问权限」，只能浏览应用私有目录。点此授权。</string>
+    <string name="perm_ok">存储权限已就绪。</string>
+
+    <string name="settings_title">服务器设置</string>
+    <string name="settings_port">端口</string>
+    <string name="settings_bind">监听范围</string>
+    <string name="settings_bind_local">仅本机 127.0.0.1（推荐）</string>
+    <string name="settings_bind_lan">局域网 0.0.0.0</string>
+    <string name="settings_bind_warn">开放局域网前请确认管理员密码足够强：任何能连上你的 WiFi 的人都能看到文件。</string>
+    <string name="settings_root">根目录</string>
+    <string name="settings_root_pick">选择目录</string>
+    <string name="settings_root_hint">用内置选择器可以直接进任意目录（Download、手机存储根目录等系统选择器不让选的位置也行），也可以手动输入路径。不选则默认 /storage/emulated/0。</string>
+    <string name="settings_admin">管理员账号</string>
+    <string name="settings_password">管理员密码</string>
+    <string name="settings_password_hint">不限长度和复杂度，任何密码都能用（filebrowser 的强度校验已绕过）。已初始化时留空表示不修改。</string>
+    <string name="settings_thumbs">生成图片缩略图</string>
+    <string name="settings_autostart">开机自动启动</string>
+    <string name="settings_save">保存</string>
+    <string name="settings_saved">已保存，服务将按新配置重启</string>
+    <string name="settings_err_port">端口需在 1024–65535 之间</string>
+    <string name="settings_err_pwd">密码至少 12 位，且不能是常见密码</string>
+    <string name="settings_pick_title">选择服务器根目录</string>
+    <string name="settings_reset_pwd">重置管理员密码</string>
+    <string name="settings_keepalive">后台运行设置</string>
+    <string name="settings_keepalive_hint">系统会冻结后台应用：冻结期间浏览器请求全部挂起，表现为点目录没反应、切回 App 才恢复。请在系统里允许本应用「自启动 / 后台运行」，并允许忽略电池优化。</string>
+
+    <string name="log_title">运行日志</string>
+    <string name="log_empty">暂无日志。启动服务后这里会实时显示 filebrowser 的输出。</string>
+    <string name="log_clear">清空</string>
+
+    <string name="browser_opened">已在浏览器打开，管理员密码已复制到剪贴板</string>
+    <string name="browser_opened_nopw">已在浏览器打开，请用管理员账号登录</string>
+    <string name="browser_missing">没有找到可用的浏览器，请先安装一个浏览器</string>
+
+    <string name="notif_channel">文件服务器</string>
+    <string name="notif_title">文件浏览器正在运行</string>
+    <string name="notif_stop">停止</string>
+
+    <string name="notif_off_title">通知权限是关着的</string>
+    <string name="notif_off_msg">没有常驻通知时，系统会把后台的服务进程冻结，浏览器访问就会一直转圈。请允许本应用发送通知。</string>
+    <string name="keepalive_title">让服务在后台不被冻结</string>
+    <string name="keepalive_msg">系统（尤其 vivo / iQOO）会在后台冻结应用进程，连带冻结文件服务：浏览器里点目录没反应、一直转圈，切回 App 再回来才恢复。\n\n请把本应用加入系统的「自启动 / 后台运行」白名单，并允许忽略电池优化，否则后台服务随时会被冻结。</string>
+    <string name="keepalive_open">去设置</string>
+    <string name="keepalive_vendor">后台运行</string>
+    <string name="keepalive_battery">电池优化</string>
+    <string name="keepalive_later">稍后</string>
+
+    <string name="footer">内核：filebrowser 2.63.23（Apache-2.0）。上游已于 2026-09 归档，命令执行已永久禁用，默认仅监听本机。</string>
+</resources>
