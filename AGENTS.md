@@ -16,7 +16,7 @@
 | 次版本 minor | 仅在明确要求时 | 新增功能 |
 | 构建版本 patch | **每次构建默认 +1** | 日常迭代、修 bug 都用它 |
 
-`versionCode` 由 `version.properties` 的 `code` 字段单独维护，每次构建 +1，**永不随版本号回落**——否则覆盖安装会被系统拒绝（`INSTALL_FAILED_VERSION_DOWNGRADE`）。当前基线：`0.0.22` / code 10824。
+`versionCode` 由 `version.properties` 的 `code` 字段单独维护，每次构建 +1，**永不随版本号回落**——否则覆盖安装会被系统拒绝（`INSTALL_FAILED_VERSION_DOWNGRADE`）。当前基线：`0.0.24` / code 10826。
 
 `version.properties` 的唯一修改入口是 `scripts/bump-version.py`（`build.sh`、`release.sh`、CI 都调它）：
 `python3 scripts/bump-version.py patch|minor|major|none` 升版本，`... show` 只打印当前 `X.Y.Z`。
@@ -176,9 +176,20 @@ cd .. && GOOS=android GOARCH=arm64 CGO_ENABLED=1 go build -buildmode=pie \
 CI 接着编出正式包并自动建 Release。要重发同一个 tag，在 Actions 里 re-run 那个
 workflow 即可（Release 已存在时会 `--clobber` 覆盖附件）。
 
-CI 与本地的差异只有三处：aapt2（CI 用官方 x86_64）、`gradlew`（CI 用 wrapper 下 Gradle 9.6.0）、
-以及 CI 每次都从源码重建内核——所以**改 Java 之前先在本地 `./build.sh` 编一遍**，
-成本比等 CI 低得多。
+CI 与本地的差异：
+
+- **aapt2**：CI 用 Google Maven 的官方 x86_64 aapt2（工作流会删掉 gradle.properties 里那行 override）
+- **Gradle**：CI 用 wrapper（9.6.0），本地用 `gradle`（wrapper 要下 services.gradle.org，这台机器不通）
+- **Go 工具链钉死 `1.26.4`**（workflow 里的 `GO_VERSION`，也是内核缓存 key 的一部分）。
+  go1.27 编出来的 android 二进制在 Termux 里直接执行时 argv 会多一个自身路径
+  （官方工具链没有 Termux 版 Go 的 argv0 修正），表现为 `unknown command "<路径>"`。
+  真机上 App 自己 exec 不经过 Termux 的兜底，但**换 Go 版本后必须真机启动一次服务确认**：
+  装新包 → 点「启动服务」→ Termux 里 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/` 应返回 200。
+
+排查 CI 失败的土办法（本机没有 GitHub token，日志下载要 admin 权限）：
+`curl -s "https://api.github.com/repos/isncg/filebrowser-android/actions/runs/<id>/jobs"` 拿
+`check_run_url`，再 `curl -s <check_run_url>/annotations` 就能读到 annotation；
+工作流里内核/APK 两个构建步骤失败时会把日志尾部 12 行转成 annotation，就是为这个准备的。
 
 ## 目录
 
