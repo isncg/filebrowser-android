@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # 钉死工具链：go1.27 编出来的 android 二进制在本机跑不起来（Termux 的 exec
+  # 兜底会把自身路径塞进 argv[1]，go1.26.4 编的没有这个问题），换版本前先在真机上验证
+  GO_VERSION: '1.26.4'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -33,12 +38,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kernel-out
-          key: kernel-${{ hashFiles('kernel/*.patch', 'scripts/build-kernel.sh') }}
+          key: kernel-go${{ env.GO_VERSION }}-${{ hashFiles('kernel/*.patch', 'scripts/build-kernel.sh') }}
 
       - uses: actions/setup-go@v5
         if: steps.cache.outputs.cache-hit != 'true'
         with:
-          go-version: 'stable'
+          go-version: ${{ env.GO_VERSION }}
           cache: false # go.sum 在上游克隆里，不在本仓库，setup-go 的缓存找不到
 
       - uses: pnpm/action-setup@v4
