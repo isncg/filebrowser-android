@@ -27,6 +27,10 @@ FB_VERSION="${FB_VERSION:-$FB_REF}"
 PATCH="$ROOT/kernel/filebrowser-preview-empty-png.patch"
 WORK_DIR="${WORK_DIR:-$ROOT/.kernel-build/src}"
 
+# 输出路径转绝对：后面要 cd 进上游源码目录，相对路径会写错地方
+mkdir -p "$(dirname "$OUT")"
+OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
+
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 # ---------- 1. 源码 ----------
@@ -86,6 +90,7 @@ mkdir -p "$(dirname "$OUT")"
 
 # ---------- 5. 校验 ----------
 log "校验产物"
+[ -s "$OUT" ] || { echo "go build 没有产出 $OUT" >&2; exit 1; }
 file "$OUT" || true
 # PIE + Android 解释器：Go 的 -buildmode=pie 会在头部写 INTERP=/system/bin/linker64
 if ! LC_ALL=C grep -a -q -m1 '/system/bin/linker64' "$OUT"; then
