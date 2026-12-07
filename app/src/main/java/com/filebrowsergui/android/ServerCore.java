@@ -35,7 +35,10 @@ public final class ServerCore {
     private static volatile int restarts = 0;
     private static volatile int loginRepairs = 0;
     /** 每次启动递增；旧的服务线程看到世代号变了必须立刻退出，避免拉起第二个进程抢数据库锁。 */
-    private static volatile int generation = 0;
+    private static final java.util.concurrent.atomic.AtomicInteger generation =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    /** 终态错误：不会自动重试了，前台服务应释放唤醒锁并退出。 */
+    private static volatile boolean terminalError = false;
     /** 最近一次 execOnce 的完整输出，用来判断 filebrowser 的具体报错。 */
     private static volatile String lastExecOutput = "";
     private static volatile long restartWindow = 0L;
@@ -52,6 +55,11 @@ public final class ServerCore {
 
     public static String lastError() {
         return lastError;
+    }
+
+    /** 已经落到终态、不会再自动重试：前台服务据此释放唤醒锁并退出。 */
+    public static boolean isTerminalError() {
+        return terminalError;
     }
 
     /**
@@ -145,12 +153,33 @@ public final class ServerCore {
     private static void setState(Context ctx, State s, String error) {
         state = s;
         if (error != null) lastError = error;
-        if (s == State.ERROR) {
-            CrashDump.write(ctx, "fbgui-error-" + CrashDump.stamp() + ".txt", logText());
-        }
         Intent i = new Intent(ACTION_STATE);
         i.setPackage(ctx.getPackageName());
         ctx.sendBroadcast(i);
+    }
+
+    /**
+     * 落到终态：标记 terminalError（前台服务据此释放唤醒锁并退出），
+     * 并把运行日志留一份到 Download。瞬时崩溃（会自动重试）不走这里，
+     * 否则一次崩溃风暴会在 Download 里堆出三四份几乎相同的日志。
+     */
+    private static void failTerminal(Context ctx, String why) {
+        log("✗ " + why);
+        setState(ctx, State.ERROR, why);
+        terminalError = true;
+        CrashDump.write(ctx, "fbgui-error-" + CrashDump.stamp() + ".txt", safeLogText());
+    }
+
+    /** 落盘前过滤 bcrypt 哈希行，避免密码哈希躺进 Download。 */
+    private static String safeLogText() {
+        StringBuilder sb = new StringBuilder();
+        synchronized (LOCK) {
+            for (String line : LOG) {
+                if (line.contains("$2a$") || line.contains("$2b$") || line.contains("$2y$")) continue;
+                sb.append(line).append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -181,19 +210,25 @@ public final class ServerCore {
             if (state == State.STARTING) return;
             if (state == State.RUNNING && alive) return;
             stopping = false;
+            terminalError = false;
             lastError = "";
             startedAt = 0L;
             state = State.STARTING;
-            myGen = ++generation;
+            myGen = generation.incrementAndGet();
+            // 广播也在锁内：否则并发的 stop() 可能后发一条过期的 STOPPED 覆盖这次 STARTING
+            setState(ctx, State.STARTING, "");
         }
-        // 上一次的进程必须先退出：bbolt 用独占文件锁，进程还活着时改数据库会失败
-        if (destroyOldProcess()) {
-            setState(ctx, State.ERROR, "旧的内核进程无法结束（端口仍被占用），请重启 App 或手机");
-            return;
-        }
-        setState(ctx, State.STARTING, "");
         final Context app = ctx.getApplicationContext();
-        Thread t = new Thread(() -> runServer(app, myGen), "fb-server");
+        // 收尾 + 启动都必须在工作线程：destroyOldProcess 最坏要等 7 秒
+        // （旧进程卡在存储 I/O、SIGTERM 也不走），放主线程会直接 ANR。
+        Thread t = new Thread(() -> {
+            if (destroyOldProcess()) {
+                if (stale(myGen)) return;
+                failTerminal(app, "旧的内核进程无法结束（端口仍被占用），请重启 App 或手机");
+                return;
+            }
+            runServer(app, myGen);
+        }, "fb-server");
         t.setDaemon(true);
         t.start();
     }
@@ -225,11 +260,16 @@ public final class ServerCore {
     }
 
     public static void stop(final Context ctx) {
-        generation++;          // 让当前这个服务线程失效，避免它把自己当成崩溃再拉起一个实例
-        stopping = true;
-        // 状态立刻落地：进程要几百毫秒才会真的退出，UI 不该继续显示「运行中」
-        state = State.STOPPED;
-        setState(ctx, State.STOPPED, "");
+        // 与 start()/abortStart() 共用一个锁：三个线程（主线程按钮、健康检查、
+        // 登录自检）都会改这几个字段，不加锁会出现「停止请求被 start 覆盖」
+        synchronized (ServerCore.class) {
+            generation.incrementAndGet();   // 让当前这个服务线程失效，避免它把自己当成崩溃再拉起一个实例
+            stopping = true;
+            terminalError = false;
+            state = State.STOPPED;
+            // 状态立刻落地：进程要几百毫秒才会真的退出，UI 不该继续显示「运行中」
+            setState(ctx, State.STOPPED, "");
+        }
         final Process p = process;
         if (p != null) {
             log("› 正在停止服务器…");
@@ -253,9 +293,8 @@ public final class ServerCore {
      * 并强制清掉可能已经占着端口的子进程，否则下一次点「启动」还是起不来。
      */
     public static void abortStart(final Context ctx, String why) {
-        log("✗ " + why);
         synchronized (ServerCore.class) {
-            generation++;          // 让还在跑的启动线程自己退出
+            generation.incrementAndGet();   // 让还在跑的启动线程自己退出
             stopping = true;
         }
         killStrayServers();        // SIGKILL，冻结中的进程也能杀掉
@@ -267,8 +306,7 @@ public final class ServerCore {
             }
         }
         process = null;
-        state = State.ERROR;
-        setState(ctx, State.ERROR, why);
+        failTerminal(ctx, why);
     }
 
     /** 内核子进程是否还活着（给前台服务做诊断用）。 */
@@ -278,7 +316,7 @@ public final class ServerCore {
     }
 
     private static boolean stale(int gen) {
-        return gen != generation;
+        return gen != generation.get();
     }
 
     /**
@@ -331,8 +369,7 @@ public final class ServerCore {
                 killStrayServers();
                 String bin = binaryPath(ctx);
                 if (!new File(bin).exists()) {
-                    setState(ctx, State.ERROR, "内核缺失：" + bin);
-                    log("✗ 找不到内核： " + bin);
+                    failTerminal(ctx, "内核缺失：" + bin);
                     return;
                 }
                 File db = new File(ctx.getFilesDir(), "filebrowser.db");
@@ -365,7 +402,7 @@ public final class ServerCore {
                             "-a", prefs.bindAddress()
                     }, "init");
                     if (rc != 0) {
-                        setState(ctx, State.ERROR, "初始化数据库失败（exit " + rc + "）");
+                        failTerminal(ctx, "初始化数据库失败（exit " + rc + "）");
                         return;
                     }
                     String pw = prefs.adminPassword();
@@ -388,7 +425,7 @@ public final class ServerCore {
                     }
                     prefs.setPasswordDirty(false);
                     if (!created) {
-                        setState(ctx, State.ERROR, "创建管理员失败，请查看日志");
+                        failTerminal(ctx, "创建管理员失败，请查看日志");
                         return;
                     }
                 } else {
@@ -409,8 +446,7 @@ public final class ServerCore {
                     return;
                 }
                 if (!portAvailable(prefs.port())) {
-                    log("✗ 端口 " + prefs.port() + " 已被其他程序占用");
-                    setState(ctx, State.ERROR, "端口 " + prefs.port() + " 已被占用，请在「设置」里换一个");
+                    failTerminal(ctx, "端口 " + prefs.port() + " 已被占用，请在「设置」里换一个");
                     return;
                 }
                 List<String> cmd = new ArrayList<>();
@@ -463,12 +499,12 @@ public final class ServerCore {
                     setState(ctx, State.STARTING, "");
                     continue;              // 同一线程进入下一轮，不再递归加深调用栈
                 }
-                setState(ctx, State.ERROR, "多次异常退出，已停止。请查看日志。");
+                failTerminal(ctx, "多次异常退出，已停止。请查看日志。");
                 return;
             } catch (Exception e) {
                 Log.e(TAG, "server failed", e);
-                log("✗ " + e);
-                setState(ctx, State.ERROR, String.valueOf(e.getMessage()));
+                String msg = e.getMessage();
+                failTerminal(ctx, msg == null || msg.trim().isEmpty() ? e.toString() : msg);
                 return;
             }
         }
@@ -651,7 +687,7 @@ public final class ServerCore {
 
         if (r == 1) {
             log("› 密码写入被 CLI 的强度校验拒绝，且绕过路径也失败");
-            setState(ctx, State.ERROR, "密码写入失败，请查看运行日志");
+            failTerminal(ctx, "密码写入失败，请查看运行日志");
             return false;
         }
         if (r == 0) {
@@ -659,7 +695,7 @@ public final class ServerCore {
             log("› 密码已同步");
             return true;
         }
-        setState(ctx, State.ERROR, "密码同步失败：数据库被占用，已重试 5 次，请点「停止」再「启动」");
+        failTerminal(ctx, "密码同步失败：数据库被占用，已重试 5 次，请点「停止」再「启动」");
         return false;
     }
 
@@ -773,7 +809,9 @@ public final class ServerCore {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line;
                 while ((line = r.readLine()) != null) {
-                    log("[" + label + "] " + line);
+                    // bcrypt 哈希（$2a$/$2b$…）不进运行日志：日志会落盘到 Download，
+                    // 不该把用户密码哈希一起带出去。哈希本身由调用方单独解析。
+                    if (!line.trim().startsWith("$2")) log("[" + label + "] " + line);
                     captured.append(line).append('\n');
                 }
             } catch (Exception ignored) {

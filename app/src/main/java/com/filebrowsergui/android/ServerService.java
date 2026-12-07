@@ -44,6 +44,17 @@ public class ServerService extends Service {
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
+            // 终态错误（端口被占用、内核缺失、多次崩溃后停止…）：不会再自动重试了。
+            // 必须在这里收掉前台通知和唤醒锁，否则通知一直写着「正在重试」、
+            // 1Hz 定时器和 PARTIAL_WAKE_LOCK 会一直挂着耗电，直到用户手动点停止。
+            if (ServerCore.state() == ServerCore.State.ERROR && ServerCore.isTerminalError()) {
+                ServerCore.logLine("· 已进入终态错误，停止前台服务并释放唤醒锁");
+                stopTicker();
+                releaseWakeLock();
+                stopForeground(true);
+                stopSelf();
+                return;
+            }
             long now = SystemClock.elapsedRealtime();
             // 心跳断档 = 整个进程被系统冻结过（冻结期间主线程一行都不跑）。
             // 这是唯一能从应用侧确认"被冻结"而不是"服务器自己卡住"的证据。
@@ -118,15 +129,19 @@ public class ServerService extends Service {
 
     @Override
     public void onDestroy() {
-        ServerCore.logLine("· 前台服务被销毁（系统回收或进程即将退出）");
-        try {
-            CrashDump.write(this, "fbgui-service-destroyed.txt",
-                    "时间: " + CrashDump.stamp() + "\n"
-                            + "前台服务被销毁。若此后浏览器访问一直无响应，说明是系统停掉了服务。\n"
-                            + "服务状态: " + ServerCore.state() + "\n"
-                            + "内核进程: " + (ServerCore.childAlive() ? "存活（成了孤儿）" : "已退出") + "\n"
-                            + "通知权限: " + (notificationsEnabled() ? "已允许" : "被关闭") + "\n");
-        } catch (Throwable ignored) {
+        // 终态错误后由 ticker 主动 stopSelf 的情况，不属于「被系统回收」，
+        // 不要写那份会误导人的 fbgui-service-destroyed.txt（终态日志已经落盘）。
+        if (!ServerCore.isTerminalError()) {
+            ServerCore.logLine("· 前台服务被销毁（系统回收或进程即将退出）");
+            try {
+                CrashDump.write(this, "fbgui-service-destroyed.txt",
+                        "时间: " + CrashDump.stamp() + "\n"
+                                + "前台服务被销毁。若此后浏览器访问一直无响应，说明是系统停掉了服务。\n"
+                                + "服务状态: " + ServerCore.state() + "\n"
+                                + "内核进程: " + (ServerCore.childAlive() ? "存活（成了孤儿）" : "已退出") + "\n"
+                                + "通知权限: " + (notificationsEnabled() ? "已允许" : "被关闭") + "\n");
+            } catch (Throwable ignored) {
+            }
         }
         stopTicker();
         releaseWakeLock();
