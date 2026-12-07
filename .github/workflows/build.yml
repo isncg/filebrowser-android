@@ -107,15 +107,27 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
-      - uses: android-actions/setup-android@v3
-
+      # 不依赖 android-actions/setup-android，用 runner 镜像自带的 Android SDK，
+      # 只补上 build.gradle 里钉死的 build-tools 36.1.0 和 compileSdk 34
       - name: 安装 SDK 组件
-        run: sdkmanager --install 'platforms;android-34' 'build-tools;36.1.0'
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID SDK: $SDK"
+          SM="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)"
+          if [ -z "$SM" ]; then
+            echo "::error::找不到 sdkmanager，SDK 目录布局如下："
+            find "$SDK" -maxdepth 2 -name 'sdkmanager' 2>/dev/null | head -10
+            exit 1
+          fi
+          yes | "$SM" --licenses >/dev/null 2>&1 || true
+          "$SM" --install 'platforms;android-34' 'build-tools;36.1.0'
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > local.properties
 
       # gradle.properties 里的 aapt2Override 指向 Termux 的 $PREFIX/bin/aapt2，
       # GitHub 的 x86_64 runner 用 Google Maven 的官方 aapt2，必须去掉这一行
