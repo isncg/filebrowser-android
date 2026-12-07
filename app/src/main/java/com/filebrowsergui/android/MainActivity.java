@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private View statusDot;
     private TextView statusText, uptimeText, urlText, peerText;
-    private TextView valueBind, valuePort, valueRoot, permHint;
+    private TextView valueRoot, permHint;
     private TextView accountUser, accountPass;
     private Button btnToggle, btnOpen, btnTogglePass;
     private boolean passVisible = false;
@@ -123,8 +123,6 @@ public class MainActivity extends Activity {
         uptimeText = findViewById(R.id.uptimeText);
         urlText = findViewById(R.id.urlText);
         peerText = findViewById(R.id.peerText);
-        valueBind = findViewById(R.id.valueBind);
-        valuePort = findViewById(R.id.valuePort);
         valueRoot = findViewById(R.id.valueRoot);
         permHint = findViewById(R.id.permHint);
         btnToggle = findViewById(R.id.btnToggle);
@@ -135,6 +133,11 @@ public class MainActivity extends Activity {
 
         btnToggle.setOnClickListener(v -> onToggle());
         btnOpen.setOnClickListener(v -> openInBrowser());
+        // 点地址复制 URL（局域网模式下直接发给别的设备），点根目录复制路径
+        urlText.setOnClickListener(v ->
+                copyToClipboard(urlText.getText().toString(), getString(R.string.copied_url)));
+        valueRoot.setOnClickListener(v ->
+                copyToClipboard(prefs.rootDir(), getString(R.string.copied_root)));
         findViewById(R.id.btnCopyUser).setOnClickListener(v ->
                 copyToClipboard(prefs.adminUser(), getString(R.string.copied_user)));
         findViewById(R.id.btnCopyPass).setOnClickListener(v -> {
@@ -334,15 +337,11 @@ public class MainActivity extends Activity {
     private void refresh() {
         if (prefs == null) return;
         ServerCore.State st = ServerCore.state();
-        int port = prefs.port();
-        boolean lan = prefs.bindLan();
-        String url = ServerCore.url(this);
 
         switch (st) {
             case RUNNING:
                 statusDot.setBackgroundResource(R.drawable.dot_on);
                 statusText.setText(R.string.status_running);
-                urlText.setText(url);
                 btnToggle.setText(R.string.action_stop);
                 btnOpen.setEnabled(true);
                 btnOpen.setAlpha(1f);
@@ -350,7 +349,6 @@ public class MainActivity extends Activity {
             case STARTING:
                 statusDot.setBackgroundResource(R.drawable.dot_busy);
                 statusText.setText(R.string.status_starting);
-                urlText.setText(url);
                 btnToggle.setText(R.string.action_stop);
                 btnOpen.setEnabled(false);
                 btnOpen.setAlpha(0.5f);
@@ -358,7 +356,6 @@ public class MainActivity extends Activity {
             case ERROR:
                 statusDot.setBackgroundResource(R.drawable.dot_busy);
                 statusText.setText(R.string.status_error);
-                urlText.setText(ServerCore.lastError());
                 btnToggle.setText(R.string.action_start);
                 btnOpen.setEnabled(false);
                 btnOpen.setAlpha(0.5f);
@@ -366,11 +363,15 @@ public class MainActivity extends Activity {
             default:
                 statusDot.setBackgroundResource(R.drawable.dot_off);
                 statusText.setText(R.string.status_stopped);
-                urlText.setText(url);
                 btnToggle.setText(R.string.action_start);
                 btnOpen.setEnabled(false);
                 btnOpen.setAlpha(0.5f);
         }
+
+        // 地址块：URL 本身已经带着 IP 和端口，根目录就贴在它下面，不再单列这两项
+        urlText.setText(ServerCore.url(this));
+        urlText.setTextColor(st == ServerCore.State.ERROR ? 0xFF8A9099 : 0xFF93C5FD);
+        valueRoot.setText(getString(R.string.label_root) + "  " + prefs.rootDir());
 
         if (st == ServerCore.State.RUNNING && ServerCore.startedAt() > 0) {
             long mins = Math.max(0, (System.currentTimeMillis() - ServerCore.startedAt()) / 60000L);
@@ -379,24 +380,30 @@ public class MainActivity extends Activity {
             uptimeText.setText("");
         }
 
-        if (lan) {
-            String net = StorageUtil.networkLabel(this);
-            String ifaces = StorageUtil.ifaceSummary();
-            String local = ServerCore.loopbackUrl(this);
-            if (ifaces.isEmpty()) {
-                peerText.setText(getString(R.string.peer_lan_none, local));
-            } else if (StorageUtil.lanIp() != null) {
-                peerText.setText(getString(R.string.peer_lan_ready, ifaces, local));
-            } else {
-                peerText.setText(getString(R.string.peer_lan_cellular, net, ifaces, local));
+        // 提示行：出错时优先讲原因，其余时候说明别的设备怎么用这个地址
+        if (st == ServerCore.State.ERROR) {
+            String err = ServerCore.lastError();
+            if (err == null || err.isEmpty() || "null".equals(err)) {
+                err = getString(R.string.status_error);
             }
+            peerText.setTextColor(0xFFF87171);
+            peerText.setText(getString(R.string.start_failed, err));
         } else {
-            peerText.setText(R.string.peer_local);
+            peerText.setTextColor(0xFF6E757D);
+            if (prefs.bindLan()) {
+                String ifaces = StorageUtil.ifaceSummary();
+                if (ifaces.isEmpty()) {
+                    peerText.setText(R.string.peer_lan_none);
+                } else if (StorageUtil.lanIp() != null) {
+                    peerText.setText(getString(R.string.peer_lan_ready, ifaces));
+                } else {
+                    peerText.setText(getString(R.string.peer_lan_cellular,
+                            StorageUtil.networkLabel(this), ifaces));
+                }
+            } else {
+                peerText.setText(R.string.peer_local);
+            }
         }
-
-        valueBind.setText(lan ? "0.0.0.0（局域网）" : "127.0.0.1（仅本机）");
-        valuePort.setText(String.valueOf(port));
-        valueRoot.setText(prefs.rootDir());
 
         if (StorageUtil.hasAllFilesAccess()) {
             permHint.setText(R.string.perm_ok);

@@ -72,22 +72,41 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
+            <!-- 地址：URL 自带 IP 和端口，根目录贴在下面；不再套一层框，宽度全给地址用 -->
             <TextView
                 android:id="@+id/urlText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
+                android:autoSizeMaxTextSize="15sp"
+                android:autoSizeMinTextSize="12sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="middle"
                 android:fontFamily="monospace"
+                android:maxLines="1"
                 android:text="—"
                 android:textColor="#93C5FD"
-                android:textIsSelectable="true"
-                android:textSize="16sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/valueRoot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="middle"
+                android:fontFamily="monospace"
+                android:maxLines="2"
+                android:textColor="#7D848D"
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/peerText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
                 android:textColor="#6E757D"
                 android:textSize="12sp" />
 
@@ -98,22 +117,21 @@
                 android:orientation="horizontal">
 
                 <Button
+                    android:id="@+id/btnSettings"
+                    style="@style/Btn.Ghost"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="@string/action_settings" />
+
+                <Button
                     android:id="@+id/btnToggle"
                     style="@style/Btn.Primary"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_weight="1"
-                    android:text="@string/action_start" />
-
-                <Button
-                    android:id="@+id/btnOpen"
-                    style="@style/Btn.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:enabled="false"
-                    android:text="@string/action_open" />
+                    android:text="@string/action_start" />
             </LinearLayout>
         </LinearLayout>
 
@@ -195,76 +213,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 配置摘要 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingLeft="18dp"
-            android:paddingRight="18dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
-                <TextView
-                    style="@style/CardRowLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_bind" />
-                <TextView
-                    android:id="@+id/valueBind"
-                    style="@style/CardRowValue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
-                <TextView
-                    style="@style/CardRowLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_port" />
-                <TextView
-                    android:id="@+id/valuePort"
-                    style="@style/CardRowValue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
-                <TextView
-                    style="@style/CardRowLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_root" />
-                <TextView
-                    android:id="@+id/valueRoot"
-                    style="@style/CardRowValue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textIsSelectable="true"
-                    android:maxLines="3"
-                    android:ellipsize="middle" />
-            </LinearLayout>
-        </LinearLayout>
-
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -272,12 +220,13 @@
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/btnSettings"
+                android:id="@+id/btnOpen"
                 style="@style/Btn.Ghost"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="@string/action_settings" />
+                android:enabled="false"
+                android:text="@string/action_open" />
 
             <Button
                 android:id="@+id/btnLog"
