@@ -1,0 +1,59 @@
+diff --git a/http/preview.go b/http/preview.go
+index 327313c..2eeaf8d 100644
+--- a/http/preview.go
++++ b/http/preview.go
+@@ -4,10 +4,12 @@ package fbhttp
+ import (
+ 	"bytes"
+ 	"context"
++	"encoding/base64"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+ 	"net/http"
++	"time"
+ 
+ 	"github.com/gorilla/mux"
+ 
+@@ -15,6 +17,11 @@ import (
+ 	"github.com/filebrowser/filebrowser/v2/img"
+ )
+ 
++// emptyPNG is a 1×1 fully transparent PNG. Served instead of a 500 when an
++// image cannot be decoded (see handleImagePreview).
++var emptyPNG, _ = base64.StdEncoding.DecodeString(
++	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=")
++
+ /*
+ ENUM(
+ thumb
+@@ -102,6 +109,12 @@ func handleImagePreview(
+ 	if !ok {
+ 		resizedImage, err = createPreview(imgSvc, fileCache, file, previewSize)
+ 		if err != nil {
++			// 扩展名写着是图片、内容却解不出来（HEIC/AVIF 被改成 .png 是最常见的来源）。
++			// 这种文件本来就不可能有缩略图，但没必要每个请求回一次 500 刷日志：
++			// 回一张 1×1 透明 PNG，前端就是一个空图块；原文件一个字节都不动。
++			if errors.Is(err, img.ErrUnsupportedFormat) || errors.Is(err, img.ErrImageTooLarge) {
++				return writeEmptyPreview(w, r)
++			}
+ 			return errToStatus(err), err
+ 		}
+ 	}
+@@ -112,6 +125,16 @@ func handleImagePreview(
+ 	return 0, nil
+ }
+ 
++// writeEmptyPreview answers a preview request for an image we cannot decode.
++// The file itself is never touched: the client gets a 1×1 transparent PNG, so
++// the listing shows an empty tile instead of a stream of 500s in the log.
++func writeEmptyPreview(w http.ResponseWriter, r *http.Request) (int, error) {
++	w.Header().Set("Content-Type", "image/png")
++	w.Header().Set("Cache-Control", "private, max-age=300")
++	http.ServeContent(w, r, "empty.png", time.Time{}, bytes.NewReader(emptyPNG))
++	return 0, nil
++}
++
+ func createPreview(imgSvc ImgService, fileCache FileCache,
+ 	file *files.FileInfo, previewSize PreviewSize) ([]byte, error) {
+ 	fd, err := file.Fs.Open(file.Path)

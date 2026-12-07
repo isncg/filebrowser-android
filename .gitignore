@@ -27,8 +27,13 @@ output-metadata.json
 # ---------- 内核二进制 ----------
 # 33 MB 的 filebrowser 内核，按 README「换内核」一节重新生成：
 #   pkg install filebrowser && cp $PREFIX/bin/filebrowser app/src/main/jniLibs/arm64-v8a/libfbserver.so
+# 或者用仓库里的脚本（CI 也走这条路）：./scripts/build-kernel.sh
 app/src/main/jniLibs/**/*.so
 app/src/main/jniLibs/**/*.so.*
+
+# 内核脚本的中间产物（克隆的上游源码 + 输出）
+/.kernel-build/
+/kernel-out/
 
 # ---------- 签名材料 ----------
 *.jks

@@ -16,7 +16,10 @@
 | 次版本 minor | 仅在明确要求时 | 新增功能 |
 | 构建版本 patch | **每次构建默认 +1** | 日常迭代、修 bug 都用它 |
 
-`versionCode` 由 `version.properties` 的 `code` 字段单独维护，每次构建 +1，**永不随版本号回落**——否则覆盖安装会被系统拒绝（`INSTALL_FAILED_VERSION_DOWNGRADE`）。当前基线：`0.0.13` / code 10815。
+`versionCode` 由 `version.properties` 的 `code` 字段单独维护，每次构建 +1，**永不随版本号回落**——否则覆盖安装会被系统拒绝（`INSTALL_FAILED_VERSION_DOWNGRADE`）。当前基线：`0.0.22` / code 10824。
+
+`version.properties` 的唯一修改入口是 `scripts/bump-version.py`（`build.sh`、`release.sh`、CI 都调它）：
+`python3 scripts/bump-version.py patch|minor|major|none` 升版本，`... show` 只打印当前 `X.Y.Z`。
 
 除用户明确要求 `minor` / `major` 外，**一律只用 `./build.sh`（patch）**，功能增删也一样走 patch。
 
@@ -42,6 +45,11 @@ ls -l app/build/outputs/apk/debug/app-debug.apk
 ⚠️ 必须在 Termux 里用 `gradle`（不是 wrapper）。`gradle.properties` 里的
 `android.aapt2FromMavenOverride=/data/data/com.termux/files/usr/bin/aapt2` 是必需的：
 Google Maven 的 arm64 aapt2 在 bionic 上跑不起来。
+
+仓库里也提交了 Gradle wrapper（`gradlew` + `gradle/wrapper/`，固定 Gradle 9.6.0），
+但那**只给 GitHub Actions 用**：CI 的 x86_64 runner 直接删掉 `gradle.properties` 里那行
+aapt2 override、用官方 aapt2 构建。本地跑 `./gradlew` 反而会因为
+`services.gradle.org` 在这台机器上不通而卡在下载发行包。
 
 ## 安装
 
@@ -104,6 +112,10 @@ libfbserver.so -d <filesDir>/filebrowser.db -r <root> -p <port> -a 127.0.0.1 --d
 ## 换内核
 
 ```sh
+# 0) 一条命令：克隆上游 v2.63.23 + 打本仓库补丁 + 编前端 + 交叉编译（CI 走的就是这条路）
+./scripts/build-kernel.sh                     # 输出到 app/src/main/jniLibs/arm64-v8a/libfbserver.so
+FB_SRC_DIR=../fb-src SKIP_FRONTEND=1 ./scripts/build-kernel.sh   # 复用已有源码树，跳过 15 分钟的前端构建
+
 # 1) 用 Termux 仓库里已编译好的（含前端资源）
 pkg install filebrowser
 cp $PREFIX/bin/filebrowser app/src/main/jniLibs/arm64-v8a/libfbserver.so
@@ -113,6 +125,10 @@ cd ../fb-src/frontend && pnpm install && pnpm build
 cd .. && GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -buildmode=pie \
   -ldflags="-s -w" -o ../FileBrowserAndroid/app/src/main/jniLibs/arm64-v8a/libfbserver.so .
 ```
+
+内核二进制不进仓库（36 MB），CI 每次按 `kernel/*.patch` 的哈希缓存编好的产物，
+补丁或脚本一变才重编。`scripts/build-kernel.sh` 结束前会校验产物里有
+`/system/bin/linker64` 解释器（PIE 检查）且大小 > 20 MB（否则说明前端没 embed 进去）。
 
 自建时注意：官方 Linux release 是 ET_EXEC（非 PIE），Android 直接拒绝执行；
 必须 `-buildmode=pie` 且 `GOOS=android`（Go 会给 64KB 段对齐，兼容 16KB 页设备）。
@@ -138,6 +154,31 @@ cd .. && GOOS=android GOARCH=arm64 CGO_ENABLED=1 go build -buildmode=pie \
 
 前端构建在这台机器上约 15 分钟（vite 8 + legacy 插件 + 手机 CPU），产物 ~2 MB 被打进 embed。
 
+
+## GitHub Actions 与发版
+
+`.github/workflows/build.yml` 三个 job：
+
+| job | 触发 | 干什么 |
+|---|---|---|
+| `kernel` | 所有触发 | 按 `kernel/*.patch` + `scripts/build-kernel.sh` 的哈希查缓存；未命中才 setup-go/node + pnpm，从上游 v2.63.23 源码编 `libfbserver.so`，上传 artifact |
+| `apk` | 需要 kernel | 取回内核塞进 `jniLibs`、装 SDK 组件（`platforms;android-34` + `build-tools;36.1.0`）、删掉 Termux 的 aapt2 override、`./gradlew assembleDebug`、校验 APK 里带着内核、改名 `FileBrowserAndroid-<版本>-debug.apk` + `SHA256SUMS.txt` |
+| `release` | 只有 `v*` tag | 校验 tag 与 `version.properties` 一致 → `gh release create`（已存在则覆盖附件和说明），说明里自动列出上个 tag 以来的提交 |
+
+发版就一条命令：
+
+```sh
+./release.sh          # patch +1；./release.sh minor|major 才是次/主版本
+```
+
+它做的事：升版本号 → `./build.sh none` 本地先编一遍（编不过就不发）→ 提交
+`version.properties` → 打 annotated tag `vX.Y.Z` → push `main` 和 tag。
+CI 接着编出正式包并自动建 Release。要重发同一个 tag，在 Actions 里 re-run 那个
+workflow 即可（Release 已存在时会 `--clobber` 覆盖附件）。
+
+CI 与本地的差异只有三处：aapt2（CI 用官方 x86_64）、`gradlew`（CI 用 wrapper 下 Gradle 9.6.0）、
+以及 CI 每次都从源码重建内核——所以**改 Java 之前先在本地 `./build.sh` 编一遍**，
+成本比等 CI 低得多。
 
 ## 目录
 

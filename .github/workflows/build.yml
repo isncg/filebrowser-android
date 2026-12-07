@@ -1,0 +1,200 @@
+name: build
+
+# main 上的每次提交：编译一遍，确认没坏（产物留在 Actions 里）
+# 打 tag vX.Y.Z：编译 + 校验版本号 + 自动创建 GitHub Release 并挂上 APK
+# 两个流程共用同一份内核构建，内核按补丁哈希缓存，改 Java 时不会重复编内核
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  kernel:
+    name: 内核 libfbserver.so
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # 内核只取决于「上游 commit + 本仓库的补丁 + 构建脚本」，
+      # 这三样没变就直接复用上次编好的 36 MB 二进制
+      - name: 恢复内核缓存
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: kernel-out
+          key: kernel-${{ hashFiles('kernel/*.patch', 'scripts/build-kernel.sh') }}
+
+      - uses: actions/setup-go@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          go-version: 'stable'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          version: '10'
+
+      - uses: actions/setup-node@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: '24'
+
+      - name: 从上游源码编译内核（含 preview 补丁）
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-kernel.sh kernel-out/libfbserver.so
+
+      - name: 上传内核
+        uses: actions/upload-artifact@v4
+        with:
+          name: libfbserver.so
+          path: kernel-out/libfbserver.so
+          if-no-files-found: error
+          retention-days: 7
+
+  apk:
+    name: APK
+    needs: kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      code: ${{ steps.meta.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取回内核
+        uses: actions/download-artifact@v4
+        with:
+          name: libfbserver.so
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - name: 检查 tag 与 version.properties 一致
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VER="$(python3 scripts/bump-version.py show)"
+          echo "tag=$TAG  version.properties=$VER"
+          if [ "$TAG" != "$VER" ]; then
+            echo "::error::tag v$TAG 与 version.properties 的 $VER 不一致；发版请用 ./release.sh"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: 安装 SDK 组件
+        run: sdkmanager --install 'platforms;android-34' 'build-tools;36.1.0'
+
+      # gradle.properties 里的 aapt2Override 指向 Termux 的 $PREFIX/bin/aapt2，
+      # GitHub 的 x86_64 runner 用 Google Maven 的官方 aapt2，必须去掉这一行
+      - name: 去掉 Termux 专用的 aapt2 override
+        run: sed -i '/aapt2FromMavenOverride/d' gradle.properties
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 编译 APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: 校验 APK 里确实带着内核
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libfbserver\.so'
+          NEWSIZE=$(unzip -l "$APK" | awk '/lib\/arm64-v8a\/libfbserver\.so/{print $1}')
+          echo "内核在 APK 里的大小: $NEWSIZE 字节"
+          [ "$NEWSIZE" -gt 20000000 ]
+
+      - name: 整理产物
+        id: meta
+        run: |
+          VER="$(python3 scripts/bump-version.py show)"
+          CODE="$(sed -n 's/^code=//p' version.properties)"
+          NAME="FileBrowserAndroid-$VER-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          sha256sum "$NAME" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ steps.meta.outputs.version }}
+          path: |
+            FileBrowserAndroid-*-debug.apk
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: GitHub Release
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 要完整 tag 历史来生成变更列表
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-${{ needs.apk.outputs.version }}
+          path: dist
+
+      - name: 创建 / 更新 Release（可重跑）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ needs.apk.outputs.version }}
+          CODE: ${{ needs.apk.outputs.code }}
+        run: |
+          TAG="v$VER"
+          PREV="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+          if [ -n "$PREV" ]; then
+            RANGE="$PREV..$TAG"
+            PREVLINE="上一个版本：\`$PREV\`"
+          else
+            RANGE="$TAG"
+            PREVLINE="首个版本"
+          fi
+
+          {
+            echo '### 文件浏览器 Android 版'
+            echo
+            echo '- 内核 filebrowser v2.63.23（含 HEIC 假图不再刷 500 的补丁），arm64-v8a / PIE'
+            echo '- 仅支持 Android 8.0 (API 26) 及以上的 arm64 设备'
+            echo "- versionName \`$VER\` / versionCode \`$CODE\`"
+            echo '- debug 签名，自用安装；上架商店需要另配 release 签名'
+            echo '- 下载 `FileBrowserAndroid-*-debug.apk` 直接安装，`SHA256SUMS.txt` 可校验完整性'
+            echo
+            echo '### 变更'
+            echo
+            echo "$PREVLINE"
+            echo
+            git log --no-merges --pretty='- %s (%h)' "$RANGE"
+          } > body.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，覆盖附件与说明"
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "文件浏览器 $VER" --notes-file body.md
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
+              --title "文件浏览器 $VER" --notes-file body.md
+          fi
+
+          gh release view "$TAG" --json url,assets -q '.url, (.assets[] | "  \(.name) \(.size)B")'

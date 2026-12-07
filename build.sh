@@ -18,29 +18,8 @@ case "$BUMP" in
   *) echo "用法: ./build.sh [patch|minor|major|none]（默认 patch）"; exit 1 ;;
 esac
 
-python3 - "$BUMP" <<'PY'
-import sys, re, pathlib
-bump = sys.argv[1]
-p = pathlib.Path("version.properties")
-text = p.read_text(encoding="utf-8")
-vals = {k: int(v) for k, v in re.findall(r'^(major|minor|patch|code)=(\d+)$', text, re.M)}
-
-if bump == "major":
-    vals["major"] += 1; vals["minor"] = 0; vals["patch"] = 0
-elif bump == "minor":
-    vals["minor"] += 1; vals["patch"] = 0
-elif bump == "patch":
-    vals["patch"] += 1
-
-# versionCode 每次构建都前进一位，不受版本号重置影响
-if bump != "none":
-    vals["code"] += 1
-
-new = re.sub(r'^(major|minor|patch|code)=\d+$',
-             lambda m: f"{m.group(1)}={vals[m.group(1)]}", text, flags=re.M)
-p.write_text(new, encoding="utf-8")
-print(f"版本: {vals['major']}.{vals['minor']}.{vals['patch']}  (versionCode={vals['code']})")
-PY
+# 版本号逻辑集中在一处，GitHub Actions / release.sh 用的是同一个脚本
+python3 scripts/bump-version.py "$BUMP"
 
 gradle assembleDebug
 
