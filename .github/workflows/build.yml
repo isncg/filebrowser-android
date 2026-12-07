@@ -39,6 +39,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           go-version: 'stable'
+          cache: false # go.sum 在上游克隆里，不在本仓库，setup-go 的缓存找不到
 
       - uses: pnpm/action-setup@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -50,9 +51,25 @@ jobs:
         with:
           node-version: '24'
 
+      - name: 工具版本
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node -v
+          pnpm -v
+          go version
+          git --version
+
       - name: 从上游源码编译内核（含 preview 补丁）
         if: steps.cache.outputs.cache-hit != 'true'
-        run: ./scripts/build-kernel.sh kernel-out/libfbserver.so
+        run: |
+          set -o pipefail
+          if ! ./scripts/build-kernel.sh kernel-out/libfbserver.so 2>&1 | tee kernel-build.log; then
+            # 失败时把日志尾部变成 annotation，没有 token 也能在 API 里读到原因
+            tail -12 kernel-build.log | while IFS= read -r line; do
+              echo "::error title=kernel-build failures::$line"
+            done
+            exit 1
+          fi
 
       - name: 上传内核
         uses: actions/upload-artifact@v4
@@ -108,7 +125,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: 编译 APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          if ! ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log; then
+            tail -12 gradle-build.log | while IFS= read -r line; do
+              echo "::error title=gradle failures::$line"
+            done
+            exit 1
+          fi
 
       - name: 校验 APK 里确实带着内核
         run: |
